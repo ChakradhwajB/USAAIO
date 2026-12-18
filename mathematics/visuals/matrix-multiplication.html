@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Matrix Multiplication, Visually</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #1a2233; background: #f6f8fc; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { max-width: 760px; line-height: 1.5; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .card { background: #fff; border: 1px solid #d9e1ee; border-radius: 12px; padding: 16px; box-shadow: 0 3px 10px rgba(20,40,80,.06); }
+  .mat { display: grid; grid-template-columns: repeat(2, 62px); gap: 6px; }
+  .mat input { width: 56px; padding: 6px; text-align: center; border: 1px solid #b9c6dc; border-radius: 6px; font-size: 16px; }
+  table { border-collapse: separate; border-spacing: 6px; }
+  td { width: 58px; height: 42px; text-align: center; border: 1px solid #cdd7e8; border-radius: 6px; font-size: 17px; background: #fbfdff; }
+  td.rowA { background: #dbeafe; border-color: #60a5fa; }
+  td.colB { background: #dcfce7; border-color: #4ade80; }
+  td.cellC { background: #fde68a; border-color: #f59e0b; font-weight: 700; }
+  .label { font-weight: 700; margin: 8px 0 4px; color: #334155; }
+  button { padding: 8px 14px; border-radius: 8px; border: 1px solid #93a4bf; background: #fff; cursor: pointer; margin-right: 6px; }
+  button:hover { background: #eef4ff; }
+  #explain { margin-top: 12px; font-size: 17px; min-height: 28px; background: #fff7e6; border-left: 4px solid #f59e0b; padding: 10px 12px; border-radius: 6px; max-width: 720px; }
+  code { background: #eef2f9; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>Matrix Multiplication, Visually</h1>
+<p>Each entry of <code>C = A B</code> is <b>row i of A dotted with column j of B</b>. Edit any entry, then step through the four entries to see which row and column are combined.</p>
+<div class="wrap">
+  <div class="card">
+    <div class="label">A</div>
+    <div class="mat">
+      <input id="a00" type="number" value="1" step="0.5"><input id="a01" type="number" value="2" step="0.5">
+      <input id="a10" type="number" value="3" step="0.5"><input id="a11" type="number" value="4" step="0.5">
+    </div>
+    <div class="label">B</div>
+    <div class="mat">
+      <input id="b00" type="number" value="5" step="0.5"><input id="b01" type="number" value="6" step="0.5">
+      <input id="b10" type="number" value="7" step="0.5"><input id="b11" type="number" value="8" step="0.5">
+    </div>
+  </div>
+  <div class="card">
+    <div class="label">A</div><div id="matA"></div>
+    <div class="label">B</div><div id="matB"></div>
+  </div>
+  <div class="card">
+    <div class="label">C = A B</div>
+    <table><tr><td id="c00"></td><td id="c01"></td></tr><tr><td id="c10"></td><td id="c11"></td></tr></table>
+    <div style="margin-top:10px">
+      <button id="prev">◀ Previous</button><button id="next">Next ▶</button>
+    </div>
+  </div>
+</div>
+<div id="explain"></div>
+<script>
+const ids = ["a00","a01","a10","a11","b00","b01","b10","b11"];
+const $ = id => document.getElementById(id);
+let step = 0;
+const fmt = x => (Math.round(x * 1000) / 1000).toString();
+
+function readMat(prefix) {
+  return [[+$(prefix + "00").value || 0, +$(prefix + "01").value || 0],
+          [+$(prefix + "10").value || 0, +$(prefix + "11").value || 0]];
+}
+function tableHTML(M, clsRow, rowIndex, clsCol, colIndex, isC) {
+  let html = "<table>";
+  for (let i = 0; i < 2; i++) {
+    html += "<tr>";
+    for (let j = 0; j < 2; j++) {
+      let cls = "";
+      if (isC) { if (i === rowIndex && j === colIndex) cls = "cellC"; }
+      else if (clsRow && i === rowIndex) cls = "rowA";
+      else if (clsCol && j === colIndex) cls = "colB";
+      html += `<td class="${cls}">${fmt(M[i][j])}</td>`;
+    }
+    html += "</tr>";
+  }
+  return html + "</table>";
+}
+function render() {
+  const A = readMat("a"), B = readMat("b");
+  const C = [[A[0][0]*B[0][0] + A[0][1]*B[1][0], A[0][0]*B[0][1] + A[0][1]*B[1][1]],
+             [A[1][0]*B[0][0] + A[1][1]*B[1][0], A[1][0]*B[0][1] + A[1][1]*B[1][1]]];
+  const i = Math.floor(step / 2), j = step % 2;
+  $("matA").innerHTML = tableHTML(A, true, i, false, j, false);
+  $("matB").innerHTML = tableHTML(B, false, i, true, j, false);
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) {
+    $("c" + r + c).textContent = fmt(C[r][c]);
+    $("c" + r + c).className = (r === i && c === j) ? "cellC" : "";
+  }
+  const a0 = A[i][0], a1 = A[i][1], b0 = B[0][j], b1 = B[1][j];
+  $("explain").innerHTML = `<b>c<sub>${i+1}${j+1}</sub></b> = (row ${i+1} of A) · (column ${j+1} of B) = ` +
+    `(${fmt(a0)})( ${fmt(b0)} ) + (${fmt(a1)})( ${fmt(b1)} ) = ${fmt(a0*b0)} + ${fmt(a1*b1)} = <b>${fmt(C[i][j])}</b>`;
+}
+ids.forEach(id => $(id).addEventListener("input", render));
+$("next").onclick = () => { step = (step + 1) % 4; render(); };
+$("prev").onclick = () => { step = (step + 3) % 4; render(); };
+render();
+</script>
+</body>
+</html>

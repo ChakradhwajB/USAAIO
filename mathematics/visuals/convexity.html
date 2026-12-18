@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Convexity: Chords and Tangents</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #1a2233; background: #f6f8fc; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { max-width: 800px; line-height: 1.5; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .card { background: #fff; border: 1px solid #d9e1ee; border-radius: 12px; padding: 16px; box-shadow: 0 3px 10px rgba(20,40,80,.06); }
+  label { font-weight: 600; color: #334155; display: block; margin-top: 10px; }
+  input[type=range] { width: 420px; }
+  select { padding: 7px 10px; border-radius: 7px; border: 1px solid #b9c6dc; font-size: 15px; }
+  canvas { border: 1px solid #d9e1ee; border-radius: 10px; background: #fff; }
+  .info { margin-top: 10px; background: #f8fbff; border: 1px solid #dbe6f5; padding: 10px 12px; border-radius: 8px; font-size: 15px; line-height: 1.65; max-width: 800px; }
+  .legend span { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin: 0 5px 0 12px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<h1>Convexity: Chords and Tangents</h1>
+<p>A function is <b>convex</b> when the graph lies below every chord. Move <b>x₁</b> and <b>x₂</b>: if the graph ever rises <em>above</em> the chord between them, convexity fails. For a convex function the tangent line at any point lies below the graph everywhere.</p>
+<div class="wrap">
+  <div class="card">
+    <label>Function</label>
+    <select id="fn">
+      <option value="quartic" selected>x⁴ − 2x² (nonconvex)</option>
+      <option value="square">x² (strictly convex)</option>
+      <option value="exp">eˣ (strictly convex)</option>
+      <option value="cube">x³ (nonconvex)</option>
+    </select>
+    <label>x₁ = <span id="lx1">-1.00</span></label>
+    <input id="x1" type="range" min="-2.5" max="2.5" step="0.05" value="-1">
+    <label>x₂ = <span id="lx2">1.00</span></label>
+    <input id="x2" type="range" min="-2.5" max="2.5" step="0.05" value="1">
+    <label><input id="tan" type="checkbox" checked> show tangent at the midpoint</label>
+    <div class="legend" style="margin-top:12px;font-size:14px">
+      <span style="background:#2563eb"></span>f(x) &nbsp;
+      <span style="background:#dc2626"></span>chord &nbsp;
+      <span style="background:#f59e0b"></span>tangent at midpoint
+    </div>
+  </div>
+  <div class="card"><canvas id="cv" width="620" height="520"></canvas></div>
+</div>
+<div class="info" id="info"></div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const $ = id => document.getElementById(id);
+const fs = {
+  quartic: { f: x => x**4 - 2*x*x, df: x => 4*x**3 - 4*x, name: "x⁴ − 2x²" },
+  square:  { f: x => x*x, df: x => 2*x, name: "x²" },
+  exp:     { f: x => Math.exp(x), df: x => Math.exp(x), name: "eˣ" },
+  cube:    { f: x => x**3, df: x => 3*x*x, name: "x³" }
+};
+const fmt = v => (Math.round(v * 100) / 100).toString();
+function render() {
+  const key = $("fn").value, F = fs[key];
+  const x1 = +$("x1").value, x2 = +$("x2").value;
+  $("lx1").textContent = x1.toFixed(2); $("lx2").textContent = x2.toFixed(2);
+  const xm = (x1 + x2) / 2, fm = F.f(xm), f1 = F.f(x1), f2 = F.f(x2);
+  const chordMid = (f1 + f2) / 2, gap = fm - chordMid;
+  // determine vertical range over domain and chord/tangent
+  const xmin = -2.6, xmax = 2.6, N = 500;
+  let ymin = Infinity, ymax = -Infinity;
+  for (let i = 0; i <= N; i++) {
+    const x = xmin + (xmax - xmin) * i / N, y = F.f(x);
+    if (y < ymin) ymin = y; if (y > ymax) ymax = y;
+  }
+  ymin = Math.max(ymin, -15); ymax = Math.min(ymax, 25);
+  const slope = F.df(xm);
+  if ($("tan").checked) {
+    [xmin, xmax].forEach(x => {
+      const y = fm + slope * (x - xm);
+      if (y < ymin && y > -40) ymin = Math.min(ymin, y);
+      if (y > ymax && y < 60) ymax = Math.max(ymax, y);
+    });
+  }
+  const pad = (ymax - ymin) * 0.12 + 0.5; ymin -= pad; ymax += pad;
+  const W = 620, H = 520, left = 55, right = 20, top = 20, bottom = 45;
+  const X = x => left + (x - xmin) / (xmax - xmin) * (W - left - right);
+  const Y = y => H - bottom - (y - ymin) / (ymax - ymin) * (H - top - bottom);
+  ctx.clearRect(0, 0, W, H);
+  // grid
+  ctx.save(); ctx.strokeStyle = "#eef3fa"; ctx.lineWidth = 1;
+  for (let k = -5; k <= 5; k++) { const px = X(k); if (px >= left && px <= W - right) { ctx.beginPath(); ctx.moveTo(px, top); ctx.lineTo(px, H - bottom); ctx.stroke(); } }
+  for (let k = -8; k <= 12; k += 2) { const py = Y(k); if (py >= top && py <= H - bottom) { ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(W - right, py); ctx.stroke(); } }
+  ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.5;
+  if (0 >= ymin && 0 <= ymax) { ctx.beginPath(); ctx.moveTo(left, Y(0)); ctx.lineTo(W - right, Y(0)); ctx.stroke(); }
+  if (xmin < 0 && xmax > 0) { ctx.beginPath(); ctx.moveTo(X(0), top); ctx.lineTo(X(0), H - bottom); ctx.stroke(); }
+  ctx.restore();
+  // curve
+  ctx.save(); ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 3; ctx.beginPath();
+  let started = false;
+  for (let i = 0; i <= N; i++) {
+    const x = xmin + (xmax - xmin) * i / N, y = F.f(x);
+    if (y < ymin - 2 || y > ymax + 2) { started = false; continue; }
+    const px = X(x), py = Y(y);
+    if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+  }
+  ctx.stroke(); ctx.restore();
+  // tangent at midpoint
+  if ($("tan").checked) {
+    const yA = fm + slope * (xmin - xm), yB = fm + slope * (xmax - xm);
+    ctx.save(); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2; ctx.setLineDash([7, 5]);
+    ctx.beginPath(); ctx.moveTo(X(xmin), Y(yA)); ctx.lineTo(X(xmax), Y(yB)); ctx.stroke(); ctx.restore();
+  }
+  // chord
+  ctx.save(); ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(X(x1), Y(f1)); ctx.lineTo(X(x2), Y(f2)); ctx.stroke(); ctx.restore();
+  // midpoint vertical segment showing gap
+  ctx.save(); ctx.strokeStyle = gap > 0 ? "#dc2626" : "#16a34a"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(X(xm), Y(fm)); ctx.lineTo(X(xm), Y(chordMid)); ctx.stroke();
+  ctx.fillStyle = gap > 0 ? "#dc2626" : "#16a34a";
+  ctx.beginPath(); ctx.arc(X(xm), Y(fm), 5, 0, 2 * Math.PI); ctx.fill();
+  ctx.fillStyle = "#111827"; ctx.beginPath(); ctx.arc(X(x1), Y(f1), 5, 0, 2 * Math.PI); ctx.fill();
+  ctx.beginPath(); ctx.arc(X(x2), Y(f2), 5, 0, 2 * Math.PI); ctx.fill(); ctx.restore();
+  const convexLike = gap <= 1e-9;
+  $("info").innerHTML =
+    `f(x) = ${F.name}; &nbsp; x₁ = ${fmt(x1)}, x₂ = ${fmt(x2)}, midpoint m = ${fmt(xm)}<br>` +
+    `f(m) = ${fmt(fm)}, &nbsp; chord value at m = (f(x₁)+f(x₂))/2 = ${fmt(chordMid)}<br>` +
+    `f(m) − chord = ${fmt(gap)} &nbsp;→&nbsp; ` +
+    (convexLike
+      ? `<b style="color:#15803d">graph is on or below the chord for this pair</b> (consistent with convexity)`
+      : `<b style="color:#b91c1c">graph lies ABOVE the chord: this function is NOT convex</b>`) +
+    `<br>Tangent slope at m: f′(m) = ${fmt(slope)}. Note: one pair of points can disprove convexity, but proving convexity needs checking all pairs (or the Hessian test H ≥ 0).`;
+}
+["fn","x1","x2","tan"].forEach(id => $(id).addEventListener("input", render));
+render();
+</script>
+</body>
+</html>

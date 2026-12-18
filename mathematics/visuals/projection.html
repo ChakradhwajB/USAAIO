@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Orthogonal Projection</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #1a2233; background: #f6f8fc; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { max-width: 760px; line-height: 1.5; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .card { background: #fff; border: 1px solid #d9e1ee; border-radius: 12px; padding: 16px; box-shadow: 0 3px 10px rgba(20,40,80,.06); }
+  canvas { border: 1px solid #d9e1ee; border-radius: 10px; background: #fff; cursor: grab; }
+  .info { margin-top: 10px; background: #f8fbff; border: 1px solid #dbe6f5; padding: 10px 12px; border-radius: 8px; font-size: 16px; line-height: 1.6; max-width: 760px; }
+  .legend span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin: 0 4px 0 10px; }
+</style>
+</head>
+<body>
+<h1>Orthogonal Projection</h1>
+<p>Drag <b>a</b> (blue endpoint) and <b>b</b> (red endpoint). The projection <b>p = (b·a / a·a) a</b> is the closest point on the line through a to b; the residual <b>b − p</b> is perpendicular to a.</p>
+<div class="wrap">
+  <div class="card"><canvas id="cv" width="560" height="560"></canvas></div>
+  <div class="card" style="min-width:250px">
+    <div class="legend" style="line-height:2">
+      <span style="background:#2563eb"></span>a (direction)<br>
+      <span style="background:#dc2626"></span>b (vector to project)<br>
+      <span style="background:#16a34a"></span>p = projection of b onto a<br>
+      <span style="background:#f59e0b"></span>residual b − p
+    </div>
+  </div>
+</div>
+<div class="info" id="info"></div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const S = 55, C = 280, L = 560;
+let a = { x: 3, y: 1 }, b = { x: 1, y: 3 }, drag = null;
+const fmt = v => (Math.round(v * 100) / 100).toString();
+const dotp = (u, v) => u.x * v.x + u.y * v.y;
+const sub = (u, v) => ({ x: u.x - v.x, y: u.y - v.y });
+const scale = (s, u) => ({ x: s * u.x, y: s * u.y });
+const add = (u, v) => ({ x: u.x + v.x, y: u.y + v.y });
+function toPx(p) { return [C + p.x * S, C - p.y * S]; }
+function fromPx(px, py) { return { x: (px - C) / S, y: (C - py) / S }; }
+function line(u, v, color, width = 2, dash = []) {
+  const [x1, y1] = toPx(u), [x2, y2] = toPx(v);
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
+}
+function arrow(u, v, color, width = 3, dash = []) {
+  line(u, v, color, width, dash);
+  const [x1, y1] = toPx(u), [x2, y2] = toPx(v), ang = Math.atan2(y2 - y1, x2 - x1), h = 11;
+  ctx.save(); ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - h * Math.cos(ang - 0.4), y2 - h * Math.sin(ang - 0.4));
+  ctx.lineTo(x2 - h * Math.cos(ang + 0.4), y2 - h * Math.sin(ang + 0.4)); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function dot(p, color, r = 5) { const [px, py] = toPx(p); ctx.save(); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(px, py, r, 0, 2*Math.PI); ctx.fill(); ctx.restore(); }
+function render() {
+  ctx.clearRect(0, 0, L, L);
+  ctx.save(); ctx.strokeStyle = "#e6edf7"; ctx.lineWidth = 1;
+  for (let k = -5; k <= 5; k++) {
+    const [px] = toPx({ x: k, y: 0 }), [, py] = toPx({ x: 0, y: k });
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, L); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(L, py); ctx.stroke();
+  }
+  ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, C); ctx.lineTo(L, C); ctx.moveTo(C, 0); ctx.lineTo(C, L); ctx.stroke(); ctx.restore();
+  const aa = dotp(a, a);
+  const p = aa > 1e-9 ? scale(dotp(b, a) / aa, a) : { x: 0, y: 0 };
+  const res = sub(b, p);
+  // line through a
+  const dir = aa > 1e-9 ? scale(1 / Math.sqrt(aa), a) : { x: 1, y: 0 };
+  line(scale(-8, dir), scale(8, dir), "#bfdbfe", 1.5, [6, 5]);
+  // right angle marker
+  if (aa > 1e-9 && Math.hypot(res.x, res.y) > 0.1 && Math.hypot(p.x, p.y) > 0.1) {
+    const u = scale(0.28 / Math.hypot(p.x, p.y), p), v = scale(0.28 / Math.hypot(res.x, res.y), res);
+    line(add(p, u), add(add(p, u), v), "#334155", 1.5);
+    line(add(p, v), add(add(p, u), v), "#334155", 1.5);
+  }
+  arrow({ x: 0, y: 0 }, a, "#2563eb", 3);
+  arrow({ x: 0, y: 0 }, b, "#dc2626", 3);
+  arrow({ x: 0, y: 0 }, p, "#16a34a", 3);
+  arrow(p, b, "#f59e0b", 2.5, [7, 4]);
+  dot(a, "#1d4ed8", 7); dot(b, "#b91c1c", 7);
+  $("info").innerHTML =
+    `a = (${fmt(a.x)}, ${fmt(a.y)}), b = (${fmt(b.x)}, ${fmt(b.y)})<br>` +
+    `a·a = ${fmt(aa)}, b·a = ${fmt(dotp(b, a))}, t = (b·a)/(a·a) = ${aa > 1e-9 ? fmt(dotp(b, a) / aa) : "undefined (a = 0)"}<br>` +
+    `projection p = t a = <b>(${fmt(p.x)}, ${fmt(p.y)})</b><br>` +
+    `residual b − p = (${fmt(res.x)}, ${fmt(res.y)}), (b − p)·a = ${fmt(dotp(res, a))} (should be 0)<br>` +
+    `distance from b to the line = ‖b − p‖ = ${fmt(Math.hypot(res.x, res.y))}`;
+}
+cv.addEventListener("mousedown", e => {
+  const r = cv.getBoundingClientRect();
+  const p = fromPx((e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height);
+  const da = Math.hypot(p.x - a.x, p.y - a.y), db = Math.hypot(p.x - b.x, p.y - b.y);
+  drag = da < db ? (da < 0.8 ? "a" : null) : (db < 0.8 ? "b" : null);
+  if (drag) setPoint(e);
+});
+cv.addEventListener("mousemove", e => { if (drag) setPoint(e); });
+window.addEventListener("mouseup", () => drag = null);
+function setPoint(e) {
+  const r = cv.getBoundingClientRect();
+  const p = fromPx((e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height);
+  const q = { x: Math.max(-4.5, Math.min(4.5, Math.round(p.x * 4) / 4)), y: Math.max(-4.5, Math.min(4.5, Math.round(p.y * 4) / 4)) };
+  if (drag === "a") a = q; else if (drag === "b") b = q;
+  render();
+}
+render();
+</script>
+</body>
+</html>

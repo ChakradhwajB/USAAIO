@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hoeffding's Inequality vs Exact Tail</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #1a2233; background: #f6f8fc; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { max-width: 820px; line-height: 1.5; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .card { background: #fff; border: 1px solid #d9e1ee; border-radius: 12px; padding: 16px; box-shadow: 0 3px 10px rgba(20,40,80,.06); }
+  label { display: block; font-weight: 600; color: #334155; margin-top: 12px; }
+  input[type=range] { width: 300px; }
+  canvas { border: 1px solid #d9e1ee; border-radius: 10px; background: #fff; }
+  .info { margin-top: 12px; background: #f8fbff; border: 1px solid #dbe6f5; padding: 12px 14px; border-radius: 8px; font-size: 15px; line-height: 1.7; max-width: 800px; }
+  .big { font-weight: 800; }
+</style>
+</head>
+<body>
+<h1>Hoeffding's Inequality vs. the Exact Binomial Tail</h1>
+<p>Flip <i>n</i> fair/biased coins with success probability <i>p</i>; let <i>p</i>̂ = <i>X</i>/<i>n</i>. The plot shows the exact binomial pmf of <i>p</i>̂, shading outcomes with |<i>p</i>̂ − <i>p</i>| ≥ ε in red. Below, compare the <b>exact tail probability</b> with the Hoeffding bound 2e<sup>−2<i>n</i>ε²</sup> (for Bernoulli variables, width 1) and Chebyshev's bound <i>p</i>(1−<i>p</i>)/(<i>n</i>ε²).</p>
+<div class="wrap">
+  <div class="card">
+    <label>n (trials): <span id="nl">100</span></label>
+    <input id="n" type="range" min="10" max="1000" step="10" value="100">
+    <label>p (success probability): <span id="pl">0.50</span></label>
+    <input id="p" type="range" min="0.05" max="0.95" step="0.01" value="0.5">
+    <label>ε (deviation): <span id="el">0.100</span></label>
+    <input id="e" type="range" min="0.01" max="0.3" step="0.005" value="0.1">
+    <div class="info" id="info"></div>
+  </div>
+  <div class="card"><canvas id="cv" width="640" height="400"></canvas></div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const $ = id => document.getElementById(id);
+const lgammaTable = [0];
+for (let i = 1; i <= 1000; i++) lgammaTable[i] = lgammaTable[i - 1] + Math.log(i);
+function logChoose(n, k) { return lgammaTable[n] - lgammaTable[k] - lgammaTable[n - k]; }
+const fmt = x => x === 0 ? "0" : (Math.abs(x) < 1e-4 || Math.abs(x) >= 1e5) ? x.toExponential(3) : x.toFixed(5);
+function render() {
+  const n = +$("n").value, p = +$("p").value, eps = +$("e").value;
+  $("nl").textContent = n; $("pl").textContent = p.toFixed(2); $("el").textContent = eps.toFixed(3);
+  const logp = Math.log(p), log1p = Math.log(1 - p);
+  const pmf = new Array(n + 1);
+  let maxP = 0;
+  if (p === 0.5) {
+    for (let k = 0; k <= n; k++) {
+      // stable via logs using symmetry
+      const m = Math.min(k, n - k);
+      const logv = logChoose(n, m) - n * Math.log(2);
+      pmf[k] = Math.exp(logv);
+      if (pmf[k] > maxP) maxP = pmf[k];
+    }
+  } else {
+    for (let k = 0; k <= n; k++) {
+      const logv = logChoose(n, k) + (k === 0 ? 0 : k * logp) + (n - k === 0 ? 0 : (n - k) * log1p);
+      pmf[k] = Math.exp(logv);
+      if (pmf[k] > maxP) maxP = pmf[k];
+    }
+  }
+  let exact = 0;
+  for (let k = 0; k <= n; k++) {
+    const phat = k / n;
+    if (Math.abs(phat - p) >= eps - 1e-12) exact += pmf[k];
+  }
+  const hoeff = Math.min(1, 2 * Math.exp(-2 * n * eps * eps));
+  const cheb = Math.min(1, p * (1 - p) / (n * eps * eps));
+  // draw chart
+  const W = 640, H = 400, left = 55, right = 20, top = 20, bottom = 45;
+  ctx.clearRect(0, 0, W, H);
+  ctx.save(); ctx.strokeStyle = "#e6edf7"; ctx.lineWidth = 1;
+  for (let g = 0; g <= 5; g++) {
+    const y = top + (H - top - bottom) * g / 5;
+    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(W - right, y); ctx.stroke();
+  }
+  ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(left, H - bottom); ctx.lineTo(W - right, H - bottom); ctx.moveTo(left, top); ctx.lineTo(left, H - bottom); ctx.stroke(); ctx.restore();
+  const X = k => left + (k / n) * (W - left - right);
+  const Y = v => H - bottom - (v / (maxP * 1.08)) * (H - top - bottom);
+  // bars
+  for (let k = 0; k <= n; k++) {
+    const phat = k / n;
+    const bad = Math.abs(phat - p) >= eps - 1e-12;
+    ctx.fillStyle = bad ? "rgba(220,38,38,0.75)" : "rgba(37,99,235,0.65)";
+    const x1 = X(k), x2 = X(k + 1);
+    const w = Math.max(1, x2 - x1 - (n > 300 ? 0 : 0.5));
+    const y = Y(pmf[k]);
+    ctx.fillRect(x1, y, w, H - bottom - y);
+  }
+  // threshold lines p ± eps
+  [p - eps, p + eps].forEach(v => {
+    if (v < 0 || v > 1) return;
+    const x = X(v * n);
+    ctx.save(); ctx.strokeStyle = "#b91c1c"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, H - bottom); ctx.stroke(); ctx.restore();
+  });
+  // labels
+  ctx.save(); ctx.fillStyle = "#334155"; ctx.font = "13px sans-serif";
+  ctx.fillText("pmf of X/n", 12, 16);
+  ctx.fillText("0", left - 12, H - bottom + 20);
+  ctx.fillText("1", W - right - 6, H - bottom + 20);
+  ctx.fillText("p = " + p.toFixed(2), X(p * n) - 18, H - bottom + 20);
+  ctx.fillText("shaded red: |X/n − p| ≥ ε = " + eps.toFixed(3), left + 10, H - bottom + 34);
+  ctx.restore();
+  $("info").innerHTML =
+    `n = ${n}, p = ${p.toFixed(2)}, ε = ${eps.toFixed(3)}<br>` +
+    `Exact tail P(|X/n − p| ≥ ε) = <span class="big">${fmt(exact)}</span><br>` +
+    `Hoeffding bound 2e^(−2nε²) = <span class="big" style="color:#2563eb">${fmt(hoeff)}</span><br>` +
+    `Chebyshev bound p(1−p)/(nε²) = <span class="big" style="color:#b45309">${fmt(cheb)}</span><br>` +
+    (hoeff < exact ? "<b style='color:#b91c1c'>Warning: numerical roundoff/exact comparison issue — Hoeffding should always be ≥ exact.</b>" : `Ratio bound / exact = ${exact > 0 ? (hoeff / exact).toFixed(2) : "∞"} (Hoeffding is a valid upper bound; it can be loose).`);
+}
+["n","p","e"].forEach(id => $(id).addEventListener("input", render));
+render();
+</script>
+</body>
+</html>

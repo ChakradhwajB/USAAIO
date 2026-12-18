@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gradient Descent</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #1a2233; background: #f6f8fc; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { max-width: 820px; line-height: 1.5; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .card { background: #fff; border: 1px solid #d9e1ee; border-radius: 12px; padding: 16px; box-shadow: 0 3px 10px rgba(20,40,80,.06); }
+  label { display: block; font-weight: 600; color: #334155; margin-top: 10px; }
+  input[type=range] { width: 300px; }
+  button { padding: 8px 14px; border-radius: 8px; border: 1px solid #93a4bf; background: #fff; cursor: pointer; margin: 6px 6px 0 0; }
+  button:hover { background: #eef4ff; }
+  canvas { border: 1px solid #d9e1ee; border-radius: 10px; background: #fff; cursor: crosshair; }
+  .info { margin-top: 12px; background: #f8fbff; border: 1px solid #dbe6f5; padding: 12px 14px; border-radius: 8px; font-size: 15px; line-height: 1.7; max-width: 760px; }
+  .big { font-weight: 800; }
+</style>
+</head>
+<body>
+<h1>Gradient Descent on f(x, y) = ½(x² + 8y²)</h1>
+<p>Click anywhere on the plot to choose a starting point, set the learning rate η, and press <b>Start</b>. The gradient is ∇f = (x, 8y); each step is xₖ₊₁ = xₖ − η∇f(xₖ). The largest curvature is L = 8, so η = 1/L = 0.125 is the stable theory step; η &gt; 2/L = 0.25 diverges. Watch the zig-zag!</p>
+<div class="wrap">
+  <div class="card">
+    <canvas id="cv" width="560" height="560"></canvas>
+  </div>
+  <div class="card" style="min-width:310px">
+    <label>learning rate η = <span id="etal">0.150</span></label>
+    <input id="eta" type="range" min="0.005" max="0.35" step="0.005" value="0.15">
+    <div style="margin-top:8px">
+      <button id="run">▶ Start</button>
+      <button id="step">Step once</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div class="info" id="info"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const $ = id => document.getElementById(id);
+const A = 1, B = 8, L = 8, C = 280, S = 44, W = 560, H = 560;
+let start = { x: 4, y: 4 }, pos = { x: 4, y: 4 }, path = [{ x: 4, y: 4 }], iter = 0, running = false, timer = null, diverged = false;
+const fmt = v => (Math.abs(v) > 1e5 || (Math.abs(v) > 0 && Math.abs(v) < 1e-4)) ? v.toExponential(3) : (Math.round(v * 1000) / 1000).toString();
+function toPx(p) { return [C + p.x * S, C - p.y * S]; }
+function fromPx(px, py) { return { x: (px - C) / S, y: (C - py) / S }; }
+function f(p) { return 0.5 * (A * p.x * p.x + B * p.y * p.y); }
+function grad(p) { return { x: A * p.x, y: B * p.y }; }
+function stopRun() { running = false; if (timer) { clearInterval(timer); timer = null; } $("run").textContent = "▶ Start"; }
+function resetState(keepStart) {
+  stopRun(); diverged = false; iter = 0;
+  if (!keepStart) pos = { ...start };
+  path = [{ ...pos }];
+  render();
+}
+function stepOnce() {
+  if (diverged) return;
+  const eta = +$("eta").value, g = grad(pos);
+  const next = { x: pos.x - eta * g.x, y: pos.y - eta * g.y };
+  pos = next; iter++; path.push({ ...pos });
+  if (path.length > 4000) path = path.slice(-2000);
+  if (!isFinite(pos.x) || !isFinite(pos.y) || Math.abs(pos.x) > 1e4 || Math.abs(pos.y) > 1e4 || f(pos) > 1e12) {
+    diverged = true; stopRun();
+  }
+  render();
+}
+function startRun() {
+  if (running) { stopRun(); return; }
+  diverged = false; running = true; $("run").textContent = "⏸ Pause";
+  timer = setInterval(() => { stepOnce(); if (!running) stopRun(); }, 45);
+}
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  // contours of 0.5(x^2 + 8y^2) = c
+  ctx.save();
+  const levels = [0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256];
+  levels.forEach((c, idx) => {
+    const rx = Math.sqrt(2 * c / A) * S, ry = Math.sqrt(2 * c / B) * S;
+    ctx.strokeStyle = `rgba(37,99,235,${0.10 + idx * 0.035})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(C, C, rx, ry, 0, 0, 2 * Math.PI); ctx.stroke();
+  });
+  ctx.restore();
+  // grid/axes
+  ctx.save(); ctx.strokeStyle = "#eef3fa"; ctx.lineWidth = 1;
+  for (let k = -6; k <= 6; k++) {
+    const px = C + k * S, py = C - k * S;
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, W); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, C); ctx.lineTo(W, C); ctx.moveTo(C, 0); ctx.lineTo(C, H); ctx.stroke(); ctx.restore();
+  // path
+  ctx.save(); ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 2; ctx.beginPath();
+  path.forEach((p, i) => {
+    const [px, py] = toPx(p);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  // points
+  path.forEach((p, i) => {
+    if (i !== 0 && i !== path.length - 1 && path.length > 150) return;
+    const [px, py] = toPx(p);
+    ctx.fillStyle = i === path.length - 1 ? "#dc2626" : "#111827";
+    ctx.beginPath(); ctx.arc(px, py, i === path.length - 1 ? 6 : 3.5, 0, 2 * Math.PI); ctx.fill();
+  });
+  ctx.restore();
+  // gradient arrow at current point
+  if (!diverged && Math.hypot(pos.x, pos.y) < 50) {
+    const g = grad(pos), [x1, y1] = toPx(pos), [x2, y2] = toPx({ x: pos.x - 0.25 * g.x, y: pos.y - 0.25 * g.y });
+    ctx.save(); ctx.strokeStyle = "rgba(22,163,74,0.85)"; ctx.lineWidth = 2.5; ctx.setLineDash([5,4]);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
+  }
+  const g = grad(pos), eta = +$("eta").value;
+  $("etal").textContent = eta.toFixed(3);
+  $("info").innerHTML =
+    `<b>Step ${iter}</b> &nbsp; point = (${fmt(pos.x)}, ${fmt(pos.y)})<br>` +
+    `f = <span class="big">${fmt(f(pos))}</span>, &nbsp; ‖∇f‖ = ${fmt(Math.hypot(g.x, g.y))}<br>` +
+    `η = ${eta.toFixed(3)}; theory stability η &lt; 2/L = 0.25; η = 1/L = 0.125<br>` +
+    (eta > 0.25 ? `<b style="color:#b91c1c">η > 2/L: too large — divergence is possible.</b><br>` : "") +
+    (diverged ? `<b style="color:#b91c1c">Diverged (numbers blew up). Press Reset and choose a smaller η.</b>` :
+      `Click the plot to move the start point. Green dashed arrow shows −∇f direction.`);
+}
+cv.addEventListener("mousedown", e => {
+  stopRun();
+  const r = cv.getBoundingClientRect();
+  const p = fromPx((e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height);
+  start = { x: Math.max(-5.5, Math.min(5.5, Math.round(p.x * 10) / 10)), y: Math.max(-5.5, Math.min(5.5, Math.round(p.y * 10) / 10)) };
+  resetState(false);
+});
+$("eta").addEventListener("input", render);
+$("run").onclick = startRun;
+$("step").onclick = () => { stopRun(); stepOnce(); };
+$("reset").onclick = () => resetState(false);
+render();
+</script>
+</body>
+</html>

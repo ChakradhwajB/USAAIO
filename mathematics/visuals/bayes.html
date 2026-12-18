@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bayes' Rule — Natural Frequencies</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #1a2233; background: #f6f8fc; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { max-width: 820px; line-height: 1.5; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .card { background: #fff; border: 1px solid #d9e1ee; border-radius: 12px; padding: 16px; box-shadow: 0 3px 10px rgba(20,40,80,.06); }
+  label { display: block; font-weight: 600; color: #334155; margin-top: 12px; }
+  input[type=range] { width: 280px; }
+  canvas { border: 1px solid #d9e1ee; border-radius: 10px; background: #fff; }
+  .info { margin-top: 12px; background: #f8fbff; border: 1px solid #dbe6f5; padding: 12px 14px; border-radius: 8px; font-size: 16px; line-height: 1.65; max-width: 760px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 14px; margin-top: 10px; }
+  .legend span { display: inline-block; width: 13px; height: 13px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .big { font-size: 22px; font-weight: 800; color: #b91c1c; }
+</style>
+</head>
+<body>
+<h1>Bayes' Rule with 1,000 People</h1>
+<p>Each square is one person. Slide the <b>prevalence</b> (how common the disease is), <b>sensitivity</b> (true positive rate), and <b>specificity</b> (true negative rate). Among all positive tests (red + blue squares), what fraction are truly sick (dark red)? That fraction is <b>P(disease | positive)</b>.</p>
+<div class="wrap">
+  <div class="card" style="min-width:330px">
+    <label>Prevalence P(D): <span id="pl">5%</span></label>
+    <input id="prev" type="range" min="0.01" max="0.5" step="0.01" value="0.05">
+    <label>Sensitivity P(+ | D): <span id="sl">90%</span></label>
+    <input id="sens" type="range" min="0.5" max="1" step="0.01" value="0.9">
+    <label>Specificity P(− | Dᶜ): <span id="spl">90%</span></label>
+    <input id="spec" type="range" min="0.5" max="1" step="0.01" value="0.9">
+    <div class="legend" style="margin-top:16px">
+      <div><span style="background:#b91c1c"></span>sick, test + (true positive)</div>
+      <div><span style="background:#fbbf24"></span>sick, test − (false negative)</div>
+      <div><span style="background:#60a5fa"></span>healthy, test + (false positive)</div>
+      <div><span style="background:#e2e8f0"></span>healthy, test − (true negative)</div>
+    </div>
+    <div class="info" id="counts"></div>
+  </div>
+  <div class="card">
+    <canvas id="cv" width="600" height="430"></canvas>
+    <div class="info" id="info"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const $ = id => document.getElementById(id);
+const N = 1000, cols = 40, rows = 25, cell = 14, gap = 0.5, ox = 10, oy = 10;
+function render() {
+  const prev = +$("prev").value, sens = +$("sens").value, spec = +$("spec").value;
+  $("pl").textContent = Math.round(prev * 100) + "%";
+  $("sl").textContent = Math.round(sens * 100) + "%";
+  $("spl").textContent = Math.round(spec * 100) + "%";
+  const sick = Math.round(N * prev), healthy = N - sick;
+  const tp = Math.round(sick * sens), fn = sick - tp;
+  const fp = Math.round(healthy * (1 - spec)), tn = healthy - fp;
+  const colors = [];
+  for (let i = 0; i < tp; i++) colors.push("#b91c1c");
+  for (let i = 0; i < fn; i++) colors.push("#fbbf24");
+  for (let i = 0; i < fp; i++) colors.push("#60a5fa");
+  for (let i = 0; i < tn; i++) colors.push("#e2e8f0");
+  ctx.clearRect(0, 0, 600, 430);
+  for (let i = 0; i < N; i++) {
+    const r = Math.floor(i / cols), c = i % cols;
+    ctx.fillStyle = colors[i] || "#eee";
+    ctx.fillRect(ox + c * cell, oy + r * cell, cell - gap, cell - gap);
+  }
+  const post = (tp + fp) > 0 ? tp / (tp + fp) : 0;
+  $("counts").innerHTML =
+    `Out of 1,000 people:<br>` +
+    `• Sick: ${sick} &nbsp;→&nbsp; test +: <b>${tp}</b>, test −: ${fn}<br>` +
+    `• Healthy: ${healthy} &nbsp;→&nbsp; test +: ${fp}, test −: ${tn}<br>` +
+    `• Total positives: <b>${tp + fp}</b>`;
+  $("info").innerHTML =
+    `<div>P(D) = ${prev.toFixed(2)}, &nbsp; P(+|D) = ${sens.toFixed(2)}, &nbsp; P(+|Dᶜ) = ${(1 - spec).toFixed(2)}</div>` +
+    `Bayes: P(D | +) = <b>${tp} / (${tp} + ${fp}) = ${post.toFixed(4)}</b><br>` +
+    `<span class="big">${(post * 100).toFixed(1)}%</span> of positive tests are truly sick.` +
+    `<br><small>Note: even a very accurate test can produce mostly false positives when the disease is rare, because there are far more healthy people.</small>`;
+}
+["prev","sens","spec"].forEach(id => $(id).addEventListener("input", render));
+render();
+</script>
+</body>
+</html>

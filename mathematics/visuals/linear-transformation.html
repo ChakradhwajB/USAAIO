@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Linear & Affine Transformations</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #1a2233; background: #f6f8fc; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { max-width: 780px; line-height: 1.5; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .card { background: #fff; border: 1px solid #d9e1ee; border-radius: 12px; padding: 16px; box-shadow: 0 3px 10px rgba(20,40,80,.06); }
+  .mat { display: grid; grid-template-columns: repeat(2, 64px); gap: 6px; }
+  label { display: block; font-weight: 600; margin: 8px 0 4px; color: #334155; }
+  input[type=number] { width: 56px; padding: 6px; text-align: center; border: 1px solid #b9c6dc; border-radius: 6px; font-size: 15px; }
+  canvas { border: 1px solid #d9e1ee; border-radius: 10px; background: #fff; cursor: grab; }
+  .info { margin-top: 10px; background: #f8fbff; border: 1px solid #dbe6f5; padding: 10px 12px; border-radius: 8px; font-size: 16px; line-height: 1.6; max-width: 760px; }
+  .legend span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin: 0 4px 0 10px; }
+</style>
+</head>
+<body>
+<h1>Linear &amp; Affine Transformations</h1>
+<p>Drag the black point <b>x</b> on the plane. The blue grid is the original grid; the orange grid is the image under <b>y = A x + b</b>. The shaded orange parallelogram is the image of the unit square (its area is |det A|).</p>
+<div class="wrap">
+  <div class="card">
+    <label>A = [[a, b], [c, d]]</label>
+    <div class="mat">
+      <input id="a" type="number" value="1" step="0.25"><input id="b" type="number" value="0.5" step="0.25">
+      <input id="c" type="number" value="0" step="0.25"><input id="d" type="number" value="1.5" step="0.25">
+    </div>
+    <label>translation b = (b₁, b₂)</label>
+    <div class="mat">
+      <input id="tx" type="number" value="0.5" step="0.25"><input id="ty" type="number" value="0.25" step="0.25">
+    </div>
+    <div class="legend" style="margin-top:12px;font-size:14px">
+      <span style="background:#2563eb"></span>x &nbsp;
+      <span style="background:#dc2626"></span>A x + b &nbsp;
+      <span style="background:#f59e0b"></span>transformed grid
+    </div>
+  </div>
+  <div class="card"><canvas id="cv" width="560" height="560"></canvas></div>
+</div>
+<div class="info" id="info"></div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const $ = id => document.getElementById(id);
+const S = 42, C = 280;
+let x = { x: 1.5, y: 1 };
+let dragging = false;
+const fmt = v => (Math.round(v * 100) / 100).toString();
+function toPx(p) { return [C + p.x * S, C - p.y * S]; }
+function fromPx(px, py) { return { x: (px - C) / S, y: (C - py) / S }; }
+function mat() { return { a:+$("a").value||0, b:+$("b").value||0, c:+$("c").value||0, d:+$("d").value||0, tx:+$("tx").value||0, ty:+$("ty").value||0 }; }
+function apply(M, p) { return { x: M.a * p.x + M.b * p.y + M.tx, y: M.c * p.x + M.d * p.y + M.ty }; }
+function line(p, q, color, width = 1, dash = []) {
+  const [x1, y1] = toPx(p), [x2, y2] = toPx(q);
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
+}
+function dot(p, color, r = 5) { const [px, py] = toPx(p); ctx.save(); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(px, py, r, 0, 2*Math.PI); ctx.fill(); ctx.restore(); }
+function arrow(u, v, color, width = 3) {
+  line(u, v, color, width);
+  const [x1, y1] = toPx(u), [x2, y2] = toPx(v), ang = Math.atan2(y2 - y1, x2 - x1), h = 11;
+  ctx.save(); ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - h * Math.cos(ang - 0.4), y2 - h * Math.sin(ang - 0.4));
+  ctx.lineTo(x2 - h * Math.cos(ang + 0.4), y2 - h * Math.sin(ang + 0.4)); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function render() {
+  const M = mat();
+  ctx.clearRect(0, 0, 560, 560);
+  // original grid
+  for (let k = -7; k <= 7; k++) {
+    line({ x: k, y: -7 }, { x: k, y: 7 }, "#e8eef8", 1);
+    line({ x: -7, y: k }, { x: 7, y: k }, "#e8eef8", 1);
+  }
+  line({ x: 0, y: -7 }, { x: 0, y: 7 }, "#94a3b8", 1.5);
+  line({ x: -7, y: 0 }, { x: 7, y: 0 }, "#94a3b8", 1.5);
+  // transformed grid: each source grid point maps by A (linear part) + b
+  const A = { a: M.a, b: M.b, c: M.c, d: M.d, tx: 0, ty: 0 };
+  for (let k = -7; k <= 7; k++) {
+    line(apply(A, { x: k, y: -7 }), apply(A, { x: k, y: 7 }), "rgba(245,158,11,0.55)", 1.2);
+    line(apply(A, { x: -7, y: k }), apply(A, { x: 7, y: k }), "rgba(245,158,11,0.55)", 1.2);
+  }
+  // image of unit square under affine map
+  const o = apply(M, { x: 0, y: 0 }), e1 = apply(M, { x: 1, y: 0 }), e2 = apply(M, { x: 0, y: 1 }), e12 = apply(M, { x: 1, y: 1 });
+  const pts = [o, e1, e12, e2].map(toPx);
+  ctx.save(); ctx.fillStyle = "rgba(245,158,11,0.22)"; ctx.strokeStyle = "#d97706"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < 4; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  const y = apply(M, x), det = M.a * M.d - M.b * M.c;
+  arrow({ x: 0, y: 0 }, x, "#2563eb", 3.5);
+  arrow({ x: 0, y: 0 }, y, "#dc2626", 3.5);
+  dot(x, "#111827", 7); dot(y, "#dc2626", 6);
+  $("info").innerHTML =
+    `x = (${fmt(x.x)}, ${fmt(x.y)}) &nbsp;→&nbsp; A x = (${fmt(A.a*x.x + A.b*x.y)}, ${fmt(A.c*x.x + A.d*x.y)}) &nbsp;→&nbsp; ` +
+    `<b>A x + b = (${fmt(y.x)}, ${fmt(y.y)})</b><br>` +
+    `det(A) = (${fmt(M.a)})(${fmt(M.d)}) − (${fmt(M.b)})(${fmt(M.c)}) = <b>${fmt(det)}</b>; ` +
+    `area of image of unit square = |det A| = ${fmt(Math.abs(det))}.` +
+    (Math.abs(det) < 1e-9 ? " The grid collapses to a line (A is singular)." : "");
+  // draggable handle
+  const [hx, hy] = toPx(x);
+  ctx.save(); ctx.strokeStyle = "#111827"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(hx, hy, 10, 0, 2*Math.PI); ctx.stroke(); ctx.restore();
+}
+["a","b","c","d","tx","ty"].forEach(id => $(id).addEventListener("input", render));
+cv.addEventListener("mousedown", e => { dragging = true; setX(e); });
+cv.addEventListener("mousemove", e => { if (dragging) setX(e); });
+window.addEventListener("mouseup", () => dragging = false);
+function setX(e) {
+  const r = cv.getBoundingClientRect();
+  const p = fromPx((e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height);
+  x = { x: Math.max(-6, Math.min(6, Math.round(p.x * 4) / 4)), y: Math.max(-6, Math.min(6, Math.round(p.y * 4) / 4)) };
+  render();
+}
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Eigenvectors</title>
+<style>
+  body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #1a2233; background: #f6f8fc; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { max-width: 780px; line-height: 1.5; }
+  .wrap { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+  .card { background: #fff; border: 1px solid #d9e1ee; border-radius: 12px; padding: 16px; box-shadow: 0 3px 10px rgba(20,40,80,.06); }
+  .mat { display: grid; grid-template-columns: repeat(2, 64px); gap: 6px; }
+  label { display: block; font-weight: 600; margin: 8px 0 4px; color: #334155; }
+  input[type=number] { width: 56px; padding: 6px; text-align: center; border: 1px solid #b9c6dc; border-radius: 6px; font-size: 15px; }
+  canvas { border: 1px solid #d9e1ee; border-radius: 10px; background: #fff; cursor: grab; }
+  .info { margin-top: 10px; background: #f8fbff; border: 1px solid #dbe6f5; padding: 10px 12px; border-radius: 8px; font-size: 16px; line-height: 1.6; max-width: 780px; }
+  .legend span { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin: 0 4px 0 10px; }
+</style>
+</head>
+<body>
+<h1>Eigenvectors: Directions That Are Only Stretched</h1>
+<p>Drag the black tip of <b>v</b>. The arrow shows <b>A v</b>. When <b>A v</b> is parallel to <b>v</b>, you have found an eigenvector: <b>A v = λ v</b>. Dashed purple lines are the eigenvector directions when eigenvalues are real.</p>
+<div class="wrap">
+  <div class="card">
+    <label>A = [[a, b], [c, d]]</label>
+    <div class="mat">
+      <input id="a" type="number" value="2" step="0.25"><input id="b" type="number" value="1" step="0.25">
+      <input id="c" type="number" value="1" step="0.25"><input id="d" type="number" value="2" step="0.25">
+    </div>
+    <div class="legend" style="margin-top:12px;font-size:14px;line-height:1.9">
+      <span style="background:#2563eb"></span>v<br>
+      <span style="background:#dc2626"></span>A v<br>
+      <span style="background:#9333ea"></span>eigenvector directions
+    </div>
+  </div>
+  <div class="card"><canvas id="cv" width="560" height="560"></canvas></div>
+</div>
+<div class="info" id="info"></div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const $ = id => document.getElementById(id);
+const S = 48, C = 280, L = 560;
+let v = { x: 1, y: 0 }, dragging = false;
+const fmt = x => (Math.round(x * 100) / 100).toString();
+function toPx(p) { return [C + p.x * S, C - p.y * S]; }
+function fromPx(px, py) { return { x: (px - C) / S, y: (C - py) / S }; }
+function line(u, w, color, width = 2, dash = []) {
+  const [x1, y1] = toPx(u), [x2, y2] = toPx(w);
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash);
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
+}
+function arrow(u, w, color, width = 3) {
+  line(u, w, color, width);
+  const [x1, y1] = toPx(u), [x2, y2] = toPx(w), ang = Math.atan2(y2 - y1, x2 - x1), h = 11;
+  ctx.save(); ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x2, y2);
+  ctx.lineTo(x2 - h * Math.cos(ang - 0.4), y2 - h * Math.sin(ang - 0.4));
+  ctx.lineTo(x2 - h * Math.cos(ang + 0.4), y2 - h * Math.sin(ang + 0.4)); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function render() {
+  const A = { a:+$("a").value||0, b:+$("b").value||0, c:+$("c").value||0, d:+$("d").value||0 };
+  ctx.clearRect(0, 0, L, L);
+  ctx.save(); ctx.strokeStyle = "#e6edf7"; ctx.lineWidth = 1;
+  for (let k = -5; k <= 5; k++) {
+    const [px] = toPx({ x: k, y: 0 }), [, py] = toPx({ x: 0, y: k });
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, L); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(L, py); ctx.stroke();
+  }
+  ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, C); ctx.lineTo(L, C); ctx.moveTo(C, 0); ctx.lineTo(C, L); ctx.stroke(); ctx.restore();
+  // eigenvalues
+  const tr = A.a + A.d, det = A.a * A.d - A.b * A.c, disc = tr * tr - 4 * det;
+  let eigText = "";
+  if (disc >= 0) {
+    const s = Math.sqrt(disc), l1 = (tr + s) / 2, l2 = (tr - s) / 2;
+    eigText = `Eigenvalues: λ₁ = ${fmt(l1)}, λ₂ = ${fmt(l2)}`;
+    [l1, l2].forEach((lam, idx) => {
+      let u;
+      if (Math.abs(A.b) > 1e-9) u = { x: A.b, y: lam - A.a };
+      else if (Math.abs(A.c) > 1e-9) u = { x: lam - A.d, y: A.c };
+      else u = (Math.abs(lam - A.a) < Math.abs(lam - A.d)) ? { x: 1, y: 0 } : { x: 0, y: 1 };
+      const n = Math.hypot(u.x, u.y);
+      if (n > 1e-9) {
+        u = { x: u.x / n, y: u.y / n };
+        const p = { x: C + u.x * 6 * S, y: C - u.y * 6 * S };
+        line({ x: 0, y: 0 }, { x: u.x * 6, y: u.y * 6 }, "rgba(147,51,234,0.55)", 1.6, [7, 5]);
+        // label near edge
+        ctx.save(); ctx.fillStyle = "#7e22ce"; ctx.font = "14px sans-serif";
+        ctx.fillText("λ" + (idx + 1) + "=" + fmt(lam), p[0] - 22, p[1] + (p[1] > C ? -8 : 18)); ctx.restore();
+      }
+    });
+  } else {
+    eigText = "Complex eigenvalues (rotation + scaling); no real eigenvector directions.";
+  }
+  const Av = { x: A.a * v.x + A.b * v.y, y: A.c * v.x + A.d * v.y };
+  const nv = Math.hypot(v.x, v.y), nAv = Math.hypot(Av.x, Av.y);
+  const cross = v.x * Av.y - v.y * Av.x;
+  const parallel = nv > 1e-9 && nAv > 1e-9 && Math.abs(cross) / (nv * nAv) < 0.025;
+  if (nv > 1e-9 && nAv > 1e-9) {
+    line({ x: 0, y: 0 }, { x: Av.x, y: Av.y }, parallel ? "#16a34a" : "#dc2626", 3.5);
+    const [x1, y1] = toPx({ x: 0, y: 0 }), [x2, y2] = toPx(Av), ang = Math.atan2(y2 - y1, x2 - x1), h = 11;
+    ctx.save(); ctx.fillStyle = parallel ? "#16a34a" : "#dc2626"; ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - h * Math.cos(ang - 0.4), y2 - h * Math.sin(ang - 0.4));
+    ctx.lineTo(x2 - h * Math.cos(ang + 0.4), y2 - h * Math.sin(ang + 0.4)); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  line({ x: 0, y: 0 }, v, "#2563eb", 3.5);
+  const [vx, vy] = toPx(v);
+  ctx.save(); ctx.fillStyle = "#111827"; ctx.beginPath(); ctx.arc(vx, vy, 7, 0, 2 * Math.PI); ctx.fill(); ctx.restore();
+  let lambdaText = "";
+  const lam = parallel ? (v.x !== 0 ? Av.x / v.x : Av.y / v.y) : null;
+  if (parallel) lambdaText = `<br><b style="color:#15803d">v is (nearly) an eigenvector: A v ≈ ${fmt(lam)} v (λ ≈ ${fmt(lam)})</b>`;
+  $("info").innerHTML =
+    `v = (${fmt(v.x)}, ${fmt(v.y)}), &nbsp; A v = <b>(${fmt(Av.x)}, ${fmt(Av.y)})</b><br>` +
+    `parallel test: det[v, A v] = v₁(A v)₂ − v₂(A v)₁ = ${fmt(cross)} (zero ⇔ parallel)${lambdaText}<br>${eigText}`;
+}
+["a","b","c","d"].forEach(id => $(id).addEventListener("input", render));
+function setFromEvent(e) {
+  const r = cv.getBoundingClientRect();
+  const p = fromPx((e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height);
+  const n = Math.hypot(p.x, p.y);
+  if (n > 4.5) { p.x *= 4.5 / n; p.y *= 4.5 / n; }
+  v = { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 };
+  if (Math.hypot(v.x, v.y) < 0.2) v = { x: 0.2, y: 0 };
+  render();
+}
+cv.addEventListener("mousedown", e => { dragging = true; setFromEvent(e); });
+cv.addEventListener("mousemove", e => { if (dragging) setFromEvent(e); });
+window.addEventListener("mouseup", () => dragging = false);
+render();
+</script>
+</body>
+</html>
