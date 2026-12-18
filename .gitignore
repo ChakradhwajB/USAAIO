@@ -1,3 +1,6 @@
 # Local archive and Obsidian workspace
 units/
 .obsidian/
+
+# Temporary PDF build workspace
+.pdf-build/
